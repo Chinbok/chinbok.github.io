@@ -63,7 +63,7 @@
   }
   @keyframes shine { to { background-position: 200% center } }
   .name { font-family: "Comfortaa", sans-serif; font-size: clamp(26px, 6vw, 42px); color: #fff; text-shadow: 0 0 18px rgba(255,126,182,.7); }
-  .msg { font-size: clamp(16px, 3.6vw, 19px); line-height: 1.7; opacity: .95; max-width: 560px; white-space: pre-line; }
+  .msg { font-size: clamp(16px, 3.6vw, 19px); line-height: 1.7; opacity: .95; max-width: 560px; white-space: pre-line; overflow-wrap: anywhere; margin-bottom: 4px; }
   .from { font-family: "Comfortaa", sans-serif; font-size: 17px; color: var(--gold); }
 
   /* Cake */
@@ -137,7 +137,7 @@
   </div>
 
   <section id="card" aria-live="polite">
-    <h1>Төрсөн өдрийн мэнд хүргэе!</h1>
+    <h1>Happy Birthday!</h1>
     <div class="photo" id="photoWrap"><div class="tape"></div><img id="photo" alt="Зураг"></div>
     <div class="name" id="name"></div>
     <p class="msg" id="msg"></p>
@@ -164,7 +164,7 @@
     <label for="inFrom">Хэнээс?</label>
     <input id="inFrom" placeholder="Жишээ: Чинболд" maxlength="40">
     <label for="inMsg">Мэндчилгээний үг (хоосон орхивол бэлэн үг гарна)</label>
-    <textarea id="inMsg" maxlength="600" placeholder="Чамдаа эрүүл энх, аз жаргалыг хүсье..."></textarea>
+    <textarea id="inMsg" maxlength="5000" placeholder="Чамдаа эрүүл энх, аз жаргалыг хүсье..."></textarea>
     <label>Зураг (заавал биш)</label>
     <div class="pick">
       <img class="prev" id="prev" alt="">
@@ -210,8 +210,8 @@
   const $ = id => document.getElementById(id);
   $("name").textContent = name ? name + " 🎈" : "Чамдаа 🎈";
   $("msg").textContent = custom || defaultMsg;
-  $("from").textContent = from ? "— Хайртай, " + from : "";
-  if (name) document.title = name + ", төрсөн өдрийн мэнд хүргэе! 🎂";
+  $("from").textContent = from ? "— " + from : "";
+  if (name) document.title = "Happy Birthday, " + name + "! 🎂";
   if (photoSrc) {
     const im = $("photo");
     im.onload = () => $("photoWrap").classList.add("has");
