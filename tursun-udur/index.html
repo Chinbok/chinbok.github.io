@@ -108,6 +108,19 @@
   #maker .out { margin-top: 16px; display: none; }
   #maker .out input { font-size: 13px; }
   #maker .row { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+  /* Photo */
+  .photo { display: none; position: relative; padding: 10px 10px 34px; background: #fff; border-radius: 6px;
+    box-shadow: 0 14px 40px rgba(0,0,0,.45); transform: rotate(-3deg); animation: drop 1s cubic-bezier(.3,1.4,.5,1) both .3s; }
+  .photo.has { display: block; }
+  .photo img { display: block; width: min(260px, 70vw); aspect-ratio: 1; object-fit: cover; border-radius: 3px; }
+  .photo::after { content: "💖"; position: absolute; bottom: 6px; left: 0; right: 0; text-align: center; font-size: 18px; }
+  .photo .tape { position: absolute; top: -12px; left: 50%; width: 90px; height: 24px; transform: translateX(-50%) rotate(2deg);
+    background: rgba(255,211,110,.75); }
+  @keyframes drop { from { opacity: 0; transform: translateY(-40px) rotate(-12deg) scale(.8) } to { opacity: 1; transform: rotate(-3deg) } }
+  .pick { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .pick input[type=file] { display: none; }
+  .pick .prev { width: 64px; height: 64px; border-radius: 12px; object-fit: cover; display: none; border: 2px solid var(--gold); }
+  .pick .small { font-size: 13px; opacity: .75; }
   .toast { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); background: #fff; color: #2a0f3d;
     padding: 10px 18px; border-radius: 999px; font-weight: 700; z-index: 10; opacity: 0; transition: opacity .3s; }
   .toast.on { opacity: 1; }
@@ -125,6 +138,7 @@
 
   <section id="card" aria-live="polite">
     <h1>Төрсөн өдрийн мэнд хүргэе!</h1>
+    <div class="photo" id="photoWrap"><div class="tape"></div><img id="photo" alt="Зураг"></div>
     <div class="name" id="name"></div>
     <p class="msg" id="msg"></p>
     <div class="from" id="from"></div>
@@ -151,6 +165,14 @@
     <input id="inFrom" placeholder="Жишээ: Чинболд" maxlength="40">
     <label for="inMsg">Мэндчилгээний үг (хоосон орхивол бэлэн үг гарна)</label>
     <textarea id="inMsg" maxlength="600" placeholder="Чамдаа эрүүл энх, аз жаргалыг хүсье..."></textarea>
+    <label>Зураг (заавал биш)</label>
+    <div class="pick">
+      <img class="prev" id="prev" alt="">
+      <button type="button" class="ghost" id="pickBtn">🖼️ Зураг сонгох</button>
+      <button type="button" class="ghost" id="rmBtn" style="display:none">✖ Хасах</button>
+      <input type="file" id="inPhoto" accept="image/*">
+    </div>
+    <div class="small" id="photoInfo" style="font-size:13px;opacity:.7;margin-top:6px">Зураг линк дотроо шахагдаж хадгалагдана — серверт хаана ч илгээгдэхгүй.</div>
     <div class="row"><button id="gen">🔗 Линк үүсгэх</button></div>
     <div class="out" id="out">
       <label for="link">Таны линк:</label>
@@ -171,7 +193,14 @@
   const name = (q.get("ner") || "").trim();
   const from = (q.get("from") || "").trim();
   const custom = (q.get("msg") || "").trim();
-  const isEmpty = !name && !from && !custom && q.get("demo") === null;
+  const hq = new URLSearchParams(location.hash.slice(1));
+  // photo: base64url JPEG in the #p= hash (never sent to the server), or a direct image URL in ?img=
+  const toB64 = s => s.replace(/-/g, "+").replace(/_/g, "/");
+  const pData = hq.get("p");
+  const imgUrl = (q.get("img") || "").trim();
+  const photoSrc = pData ? "data:image/jpeg;base64," + toB64(pData)
+    : (/^https:\/\//i.test(imgUrl) ? imgUrl : "");
+  const isEmpty = !name && !from && !custom && !photoSrc && q.get("demo") === null;
 
   const defaultMsg =
     "Шинэ насандаа эрүүл энх, аз жаргалтай, хайр дүүрэн байгаарай.\n" +
@@ -183,6 +212,11 @@
   $("msg").textContent = custom || defaultMsg;
   $("from").textContent = from ? "— Хайртай, " + from : "";
   if (name) document.title = name + ", төрсөн өдрийн мэнд хүргэе! 🎂";
+  if (photoSrc) {
+    const im = $("photo");
+    im.onload = () => $("photoWrap").classList.add("has");
+    im.src = photoSrc;
+  }
 
   // stars
   const st = $("stars");
@@ -284,12 +318,50 @@
   if (isEmpty) { $("giftHint").textContent = "🎁 Дарж жишээг үзэх — эсвэл доор өөрийн линкээ үүсгээрэй"; maker.classList.add("show"); }
 
   const toast = t => { const el = $("toast"); el.textContent = t; el.classList.add("on"); setTimeout(() => el.classList.remove("on"), 1800); };
+  // photo picker: shrink + compress in the browser so it fits inside the link
+  let picked = "";
+  $("pickBtn").addEventListener("click", () => $("inPhoto").click());
+  $("rmBtn").addEventListener("click", () => {
+    picked = ""; $("inPhoto").value = ""; $("prev").style.display = "none"; $("rmBtn").style.display = "none";
+    $("photoInfo").textContent = "Зураг линк дотроо шахагдаж хадгалагдана — серверт хаана ч илгээгдэхгүй.";
+  });
+  async function compress(file) {
+    const bmp = await new Promise((res, rej) => {
+      const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = URL.createObjectURL(file);
+    });
+    // center-crop to square, then try smaller sizes / qualities until it fits
+    const side = Math.min(bmp.naturalWidth, bmp.naturalHeight);
+    const sx = (bmp.naturalWidth - side) / 2, sy = (bmp.naturalHeight - side) / 2;
+    const LIMIT = 24000; // chars of base64 — keeps the whole link short enough for messengers
+    const tries = [[420, .72], [380, .62], [340, .55], [300, .5], [260, .45], [220, .42], [180, .4]];
+    let out = "";
+    for (const [px, ql] of tries) {
+      const c = document.createElement("canvas"); c.width = c.height = px;
+      c.getContext("2d").drawImage(bmp, sx, sy, side, side, 0, 0, px, px);
+      out = c.toDataURL("image/jpeg", ql).split(",")[1];
+      if (out.length <= LIMIT) break;
+    }
+    URL.revokeObjectURL(bmp.src);
+    return out;
+  }
+  $("inPhoto").addEventListener("change", async e => {
+    const f = e.target.files[0]; if (!f) return;
+    $("photoInfo").textContent = "Зургийг шахаж байна...";
+    try {
+      picked = await compress(f);
+      $("prev").src = "data:image/jpeg;base64," + picked; $("prev").style.display = "block";
+      $("rmBtn").style.display = "inline-block";
+      $("photoInfo").textContent = "✅ Зураг бэлэн (" + Math.round(picked.length * 3 / 4 / 1024) + " KB) — линк дотор орно.";
+    } catch (err) { picked = ""; $("photoInfo").textContent = "Энэ зургийг уншиж чадсангүй, өөр зураг сонгоно уу."; }
+  });
+
   $("gen").addEventListener("click", () => {
     const p = new URLSearchParams();
     const n = $("inName").value.trim(), f = $("inFrom").value.trim(), m = $("inMsg").value.trim();
     if (!n) { toast("Нэрээ оруулна уу"); $("inName").focus(); return; }
     p.set("ner", n); if (f) p.set("from", f); if (m) p.set("msg", m);
-    const url = location.origin + location.pathname + "?" + p.toString();
+    let url = location.origin + location.pathname + "?" + p.toString();
+    if (picked) url += "#p=" + picked.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
     $("link").value = url; $("open").href = url; $("out").style.display = "block";
   });
   $("copy").addEventListener("click", async () => {
