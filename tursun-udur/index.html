@@ -121,6 +121,16 @@
   .pick input[type=file] { display: none; }
   .pick .prev { width: 64px; height: 64px; border-radius: 12px; object-fit: cover; display: none; border: 2px solid var(--gold); }
   .pick .small { font-size: 13px; opacity: .75; }
+  /* Song */
+  .song { display: none; width: min(356px, 92vw); margin-top: 8px; }
+  .song.has { display: block; }
+  .song .lbl { font-size: 14px; opacity: .8; margin-bottom: 8px; }
+  .song .frame { width: 100%; aspect-ratio: 16 / 9; min-height: 200px; border-radius: 14px; overflow: hidden;
+    box-shadow: 0 10px 30px rgba(0,0,0,.4); background: #000; }
+  .song .frame iframe { width: 100%; height: 100%; border: 0; display: block; }
+  .musicbtn { position: fixed; top: 14px; right: 14px; z-index: 9; display: none; width: 46px; height: 46px; padding: 0;
+    font-size: 20px; border-radius: 50%; }
+  .musicbtn.has { display: block; }
   .toast { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); background: #fff; color: #2a0f3d;
     padding: 10px 18px; border-radius: 999px; font-weight: 700; z-index: 10; opacity: 0; transition: opacity .3s; }
   .toast.on { opacity: 1; }
@@ -151,6 +161,11 @@
     </div>
     <div class="cake-hint" id="cakeHint">🕯️ Хүсэл бодоод лаа бүр дээр дарж үлээгээрэй</div>
 
+    <div class="song" id="song">
+      <div class="lbl">🎵 Чамд зориулсан дуу</div>
+      <div class="frame"><div id="ytPlayer"></div></div>
+    </div>
+
     <div class="btns">
       <button id="again">🎉 Дахин баярлах</button>
       <button class="ghost" id="makeBtn">✍️ Өөрийн мэндчилгээ үүсгэх</button>
@@ -165,6 +180,8 @@
     <input id="inFrom" placeholder="Жишээ: Чинболд" maxlength="40">
     <label for="inMsg">Мэндчилгээний үг (хоосон орхивол бэлэн үг гарна)</label>
     <textarea id="inMsg" maxlength="5000" placeholder="Чамдаа эрүүл энх, аз жаргалыг хүсье..."></textarea>
+    <label for="inYt">Дуу — YouTube линк (заавал биш)</label>
+    <input id="inYt" placeholder="https://www.youtube.com/watch?v=...">
     <label>Зураг (заавал биш)</label>
     <div class="pick">
       <img class="prev" id="prev" alt="">
@@ -185,6 +202,7 @@
     </div>
   </section>
 </main>
+<button class="musicbtn" id="musicBtn" aria-label="Дуу асаах/унтраах">🔊</button>
 <div class="toast" id="toast"></div>
 
 <script>
@@ -200,7 +218,39 @@
   const imgUrl = (q.get("img") || "").trim();
   const photoSrc = pData ? "data:image/jpeg;base64," + toB64(pData)
     : (/^https:\/\//i.test(imgUrl) ? imgUrl : "");
-  const isEmpty = !name && !from && !custom && !photoSrc && q.get("demo") === null;
+  const ytId = (q.get("yt") || "").trim();
+  const songId = /^[A-Za-z0-9_-]{11}$/.test(ytId) ? ytId : "";
+  const isEmpty = !name && !from && !custom && !photoSrc && !songId && q.get("demo") === null;
+
+  // song: embedded YouTube player, started when the gift is opened
+  let player = null, playerReady = false, wantPlay = false, playing = false;
+  if (songId) {
+    document.getElementById("song").classList.add("has");
+    window.onYouTubeIframeAPIReady = () => {
+      player = new YT.Player("ytPlayer", {
+        videoId: songId,
+        playerVars: { playsinline: 1, rel: 0, loop: 1, playlist: songId },
+        events: {
+          onReady: () => { playerReady = true; if (wantPlay) player.playVideo(); },
+          onStateChange: e => {
+            playing = e.data === YT.PlayerState.PLAYING;
+            const b = document.getElementById("musicBtn");
+            b.textContent = playing ? "🔊" : "🔇";
+          }
+        }
+      });
+    };
+    const s = document.createElement("script");
+    s.src = "https://www.youtube.com/iframe_api";
+    document.head.appendChild(s);
+  }
+  function playSong() {
+    if (!songId) return false;
+    wantPlay = true;
+    if (playerReady) player.playVideo();
+    document.getElementById("musicBtn").classList.add("has");
+    return true;
+  }
 
   const defaultMsg =
     "Шинэ насандаа эрүүл энх, аз жаргалтай, хайр дүүрэн байгаарай.\n" +
@@ -302,14 +352,19 @@
   function openGift() {
     const g = $("gift");
     if (g.classList.contains("open")) return;
-    g.classList.add("open"); chime();
+    g.classList.add("open");
+    if (!playSong()) chime();
     const r = g.querySelector(".box").getBoundingClientRect();
     burst(r.left + r.width / 2, r.top + r.height / 2, 200);
     setTimeout(() => { g.style.display = "none"; $("card").classList.add("show"); rain(120); fireworks(4); }, 650);
   }
   $("gift").addEventListener("click", openGift);
   $("gift").addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") openGift(); });
-  $("again").addEventListener("click", () => { chime(); rain(150); fireworks(5); });
+  $("again").addEventListener("click", () => { if (!songId) chime(); rain(150); fireworks(5); });
+  $("musicBtn").addEventListener("click", () => {
+    if (!playerReady) return;
+    if (playing) player.pauseVideo(); else player.playVideo();
+  });
 
   // maker
   const maker = $("maker");
@@ -360,6 +415,12 @@
     const n = $("inName").value.trim(), f = $("inFrom").value.trim(), m = $("inMsg").value.trim();
     if (!n) { toast("Нэрээ оруулна уу"); $("inName").focus(); return; }
     p.set("ner", n); if (f) p.set("from", f); if (m) p.set("msg", m);
+    const ytRaw = $("inYt").value.trim();
+    if (ytRaw) {
+      const mm = ytRaw.match(/(?:v=|youtu\.be\/|shorts\/|embed\/)([A-Za-z0-9_-]{11})/) || ytRaw.match(/^([A-Za-z0-9_-]{11})$/);
+      if (!mm) { toast("YouTube линк буруу байна"); $("inYt").focus(); return; }
+      p.set("yt", mm[1]);
+    }
     let url = location.origin + location.pathname + "?" + p.toString();
     if (picked) url += "#p=" + picked.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
     $("link").value = url; $("open").href = url; $("out").style.display = "block";
